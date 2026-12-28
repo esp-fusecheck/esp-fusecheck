@@ -36,12 +36,12 @@ echo "==> Creating merged 4MB flash image and 1KB virtual eFuse file"
     0x20000 esp_fusecheck_ref_c3.bin
 )
 echo "==> Preparing 1KB virtual eFuse file with ESP32-C3 chip rev v0.3 (ECO3)"
-dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_ok.bin" status=none
+dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_eco3.bin" status=none
 qemu-system-riscv32 \
   -nographic \
   -machine esp32c3 \
   -drive file="${WORK_DIR}/flash_ok.bin",if=mtd,format=raw \
-  -drive file="${WORK_DIR}/qemu_efuse_ok.bin",if=none,format=raw,id=efuse \
+  -drive file="${WORK_DIR}/qemu_efuse_eco3.bin",if=none,format=raw,id=efuse \
   -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
   -global driver=esp32c3.gpio,property=strap_mode,value=0x02 \
   -serial tcp:127.0.0.1:5555,server,nowait \
@@ -51,7 +51,9 @@ sleep 1
 espefuse.py -p socket://127.0.0.1:5555 --chip esp32c3 --before no_reset --do-not-confirm burn_efuse WAFER_VERSION_MINOR_LO 3
 kill "${QEMU_PREP_PID}" 2>/dev/null || true
 wait "${QEMU_PREP_PID}" 2>/dev/null || true
-cp "${WORK_DIR}/qemu_efuse_ok.bin" "${WORK_DIR}/qemu_efuse_tampered.bin"
+cp "${WORK_DIR}/qemu_efuse_eco3.bin" "${WORK_DIR}/qemu_efuse_ok.bin"
+cp "${WORK_DIR}/qemu_efuse_eco3.bin" "${WORK_DIR}/qemu_efuse_tampered.bin"
+cp "${WORK_DIR}/qemu_efuse_eco3.bin" "${WORK_DIR}/qemu_efuse_wrongkey.bin"
 
 echo "==> Positive test: booting signed firmware in headless QEMU"
 set +e
@@ -64,16 +66,141 @@ timeout 60s qemu-system-riscv32 \
   -serial mon:stdio > "${WORK_DIR}/boot_ok.log" 2>&1
 set -e
 
-if grep -q "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_ok.log"; then
-  echo "PASS: Signed ESP32-C3 firmware booted in QEMU."
-  grep "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_ok.log"
+if grep -q "ESP_FUSECHECK_BOOT_OK secure_boot=1 flash_encryption=1" "${WORK_DIR}/boot_ok.log"; then
+  echo "PASS: Signed ESP32-C3 firmware booted with secure_boot=1 flash_encryption=1."
+  grep -m 5 "ESP_FUSECHECK_BOOT_OK secure_boot=1 flash_encryption=1" "${WORK_DIR}/boot_ok.log"
 else
-  echo "FAIL: Expected ESP_FUSECHECK_BOOT_OK marker not found in QEMU output."
+  echo "FAIL: Expected 'ESP_FUSECHECK_BOOT_OK secure_boot=1 flash_encryption=1' marker not found in QEMU output."
   tail -n 120 "${WORK_DIR}/boot_ok.log"
   exit 1
 fi
 
-echo "==> Negative test: tampering with app binary and verifying Secure Boot rejection"
+echo "==> Dumping real espefuse.py summary --format json from burned QEMU eFuse"
+qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_ok.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_ok.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -global driver=esp32c3.gpio,property=strap_mode,value=0x02 \
+  -serial tcp:127.0.0.1:5556,server,nowait \
+  > "${WORK_DIR}/efuse_dump.log" 2>&1 &
+QEMU_DUMP_PID=$!
+sleep 1
+espefuse.py -p socket://127.0.0.1:5556 --chip esp32c3 --before no_reset summary --format json --file "${WORK_DIR}/qemu_efuse_summary.json"
+kill "${QEMU_DUMP_PID}" 2>/dev/null || true
+wait "${QEMU_DUMP_PID}" 2>/dev/null || true
+
+echo "==> Relevant burned eFuse fields from real ESP-IDF v5.3 espefuse.py JSON:"
+python3 - "${WORK_DIR}/qemu_efuse_summary.json" <<'PY'
+import json, sys
+from pathlib import Path
+data = json.loads(Path(sys.argv[1]).read_text())
+print(f"Top-level keys count: {len(data)}")
+interesting = [
+    "SECURE_BOOT_EN",
+    "SPI_BOOT_CRYPT_CNT",
+    "SECURE_BOOT_AGGRESSIVE_REVOKE",
+    "DIS_PAD_JTAG",
+    "DIS_USB_JTAG",
+    "DIS_DOWNLOAD_MODE",
+    "ENABLE_SECURITY_DOWNLOAD",
+    "DIS_DOWNLOAD_ICACHE",
+    "DIS_DOWNLOAD_MANUAL_ENCRYPT",
+    "SECURE_BOOT_KEY_REVOKE0",
+    "SECURE_BOOT_KEY_REVOKE1",
+    "SECURE_BOOT_KEY_REVOKE2",
+    "KEY_PURPOSE_0",
+    "KEY_PURPOSE_1",
+    "KEY_PURPOSE_2",
+    "KEY_PURPOSE_3",
+    "KEY_PURPOSE_4",
+    "KEY_PURPOSE_5",
+    "BLOCK_KEY0",
+    "BLOCK_KEY1",
+    "BLOCK_KEY2",
+    "BLOCK_KEY3",
+    "BLOCK_KEY4",
+    "BLOCK_KEY5",
+    "WAFER_VERSION_MINOR_LO",
+]
+for k in interesting:
+    if k in data:
+        print(f"{k}: {json.dumps(data[k])}")
+PY
+
+echo "==> Dry-run esp-fusecheck against real burned QEMU eFuse JSON (non-fatal until Task 2 aligns schema)"
+(
+  cd "${ROOT_DIR}"
+  python3 -m esp_fusecheck check \
+    --sdkconfig reference-esp32c3/sdkconfig.defaults \
+    --partitions reference-esp32c3/partitions.csv \
+    --efuse "${WORK_DIR}/qemu_efuse_summary.json" \
+    --format text || true
+)
+
+echo "==> Negative test 1: app signed with wrong RSA-3072 key rejected by Secure Boot v2"
+espsecure.py generate_signing_key --version 2 --scheme rsa3072 "${WORK_DIR}/ci_wrong_key.pem"
+espsecure.py sign_data --version 2 --keyfile "${WORK_DIR}/ci_wrong_key.pem" \
+  --output "${WORK_DIR}/app_wrongkey.bin" \
+  build/esp_fusecheck_ref_c3-unsigned.bin
+espsecure.py digest_sbv2_public_key --keyfile ci_ephemeral_signing_key.pem --output "${WORK_DIR}/sb_digest.bin"
+
+(
+  cd build
+  esptool.py --chip esp32c3 merge_bin \
+    --output "${WORK_DIR}/flash_wrongkey.bin" \
+    --fill-flash-size 4MB \
+    --flash_mode keep --flash_freq keep --flash_size keep \
+    0x0 bootloader/bootloader.bin \
+    0x10000 partition_table/partition-table.bin \
+    0x20000 "${WORK_DIR}/app_wrongkey.bin"
+)
+
+qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_wrongkey.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_wrongkey.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -global driver=esp32c3.gpio,property=strap_mode,value=0x02 \
+  -serial tcp:127.0.0.1:5557,server,nowait \
+  > "${WORK_DIR}/efuse_wrongkey_prep.log" 2>&1 &
+QEMU_WK_PID=$!
+sleep 1
+espefuse.py -p socket://127.0.0.1:5557 --chip esp32c3 --before no_reset --do-not-confirm \
+  burn_key BLOCK_KEY0 "${WORK_DIR}/sb_digest.bin" SECURE_BOOT_DIGEST0
+espefuse.py -p socket://127.0.0.1:5557 --chip esp32c3 --before no_reset --do-not-confirm \
+  burn_efuse SECURE_BOOT_EN 1
+kill "${QEMU_WK_PID}" 2>/dev/null || true
+wait "${QEMU_WK_PID}" 2>/dev/null || true
+
+set +e
+timeout 30s qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_wrongkey.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_wrongkey.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -serial mon:stdio > "${WORK_DIR}/boot_wrongkey.log" 2>&1
+set -e
+
+if grep -q "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_wrongkey.log"; then
+  echo "FAIL: Wrong-key signed firmware unexpectedly booted!"
+  tail -n 120 "${WORK_DIR}/boot_wrongkey.log"
+  exit 1
+fi
+
+if grep -iEq "Secure Boot V2 verification failed|Secure boot signature verification failed|Sig block .* invalid|public key.*match|no valid signature" "${WORK_DIR}/boot_wrongkey.log"; then
+  echo "PASS: Wrong-key signed firmware was rejected by Secure Boot v2 signature verification."
+  grep -m 10 -iE "Secure Boot V2 verification failed|Secure boot signature verification failed|Sig block .* invalid|public key.*match|no valid signature" "${WORK_DIR}/boot_wrongkey.log"
+else
+  echo "FAIL: Wrong-key firmware did not print expected Secure Boot v2 signature failure log."
+  tail -n 120 "${WORK_DIR}/boot_wrongkey.log"
+  exit 1
+fi
+
+echo "==> Negative test 2: tampering with app binary and verifying bootloader rejection"
 python3 - <<'PY'
 from pathlib import Path
 p = Path("build/esp_fusecheck_ref_c3.bin")
