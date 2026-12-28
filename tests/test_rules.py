@@ -45,7 +45,35 @@ class TestEspFusecheck(unittest.TestCase):
 
     def test_bad_efuse_catches_unlocked_fuses(self) -> None:
         ids = {f.rule_id for f in check_efuse_json(FIXTURES / "efuse.bad.json")}
-        self.assertEqual(ids, {"FC201", "FC202", "FC203", "FC204", "FC205", "FC206"})
+        self.assertEqual(ids, {"FC201", "FC202", "FC203", "FC204", "FC205", "FC206", "FC207"})
+
+    def test_real_espidf53_efuse_json_reads_raw_value(self) -> None:
+        findings = check_efuse_json(FIXTURES / "efuse.espidf53.json")
+        by_id = {f.rule_id: f for f in findings}
+        # Must parse raw_value="0x0" (0), not human string value="Disable"
+        self.assertIn("FC202", by_id)
+        self.assertIn("is 0 ", by_id["FC202"].message)
+        self.assertIn("FC203", by_id)
+        self.assertIn("FC204", by_id)
+        self.assertIn("FC207", by_id)
+        self.assertNotIn("FC201", by_id)  # SECURE_BOOT_EN is true in dump
+
+    def test_efuse_revocation_and_key_slot_exhaustion(self) -> None:
+        import tempfile
+
+        data = json.loads((FIXTURES / "efuse.good.json").read_text(encoding="utf-8"))
+        data["SECURE_BOOT_KEY_REVOKE0"] = {"value": True, "raw_value": "0x1"}
+        data["SECURE_BOOT_KEY_REVOKE1"] = {"value": True, "raw_value": "0x1"}
+        data["SECURE_BOOT_KEY_REVOKE2"] = {"value": True, "raw_value": "0x1"}
+        for i in range(6):
+            data[f"KEY_PURPOSE_{i}"] = {"value": "HMAC_UP", "raw_value": "0x7"}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "exhausted.json"
+            p.write_text(json.dumps(data), encoding="utf-8")
+            ids = {f.rule_id for f in check_efuse_json(p)}
+            self.assertIn("FC208", ids)
+            self.assertIn("FC209", ids)
 
     def test_cli_json_output_and_exit_codes(self) -> None:
         good = subprocess.run(

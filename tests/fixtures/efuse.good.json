@@ -1,9 +1,14 @@
 {
-  "SECURE_BOOT_EN": {"value": true, "readable": true, "writeable": false},
-  "SPI_BOOT_CRYPT_CNT": {"value": 7, "readable": true, "writeable": false},
-  "DIS_PAD_JTAG": {"value": true, "readable": true, "writeable": false},
-  "DIS_USB_JTAG": {"value": true, "readable": true, "writeable": false},
-  "ENABLE_SECURITY_DOWNLOAD": {"value": true, "readable": true, "writeable": false},
-  "KEY_PURPOSE_0": {"value": "XTS_AES_128_KEY", "readable": true, "writeable": false},
+  "SECURE_BOOT_EN": {"value": true, "raw_value": "0x1", "readable": true, "writeable": false},
+  "SECURE_BOOT_AGGRESSIVE_REVOKE": {"value": true, "raw_value": "0x1", "readable": true, "writeable": false},
+  "SPI_BOOT_CRYPT_CNT": {"value": "Enable", "raw_value": "0x7", "readable": true, "writeable": false},
+  "DIS_PAD_JTAG": {"value": true, "raw_value": "0x1", "readable": true, "writeable": false},
+  "DIS_USB_JTAG": {"value": true, "raw_value": "0x1", "readable": true, "writeable": false},
+  "ENABLE_SECURITY_DOWNLOAD": {"value": true, "raw_value": "0x1", "readable": true, "writeable": false},
+  "SECURE_BOOT_KEY_REVOKE0": {"value": false, "raw_value": "0x0", "readable": true, "writeable": true},
+  "SECURE_BOOT_KEY_REVOKE1": {"value": false, "raw_value": "0x0", "readable": true, "writeable": true},
+  "SECURE_BOOT_KEY_REVOKE2": {"value": false, "raw_value": "0x0", "readable": true, "writeable": true},
+  "KEY_PURPOSE_0": {"value": "XTS_AES_128_KEY", "raw_value": "0x4", "readable": true, "writeable": false},
+  "KEY_PURPOSE_1": {"value": "SECURE_BOOT_DIGEST0", "raw_value": "0x9", "readable": true, "writeable": false},
   "BLOCK_KEY0": {"value": "?? ?? ??", "readable": false, "writeable": false}
 }

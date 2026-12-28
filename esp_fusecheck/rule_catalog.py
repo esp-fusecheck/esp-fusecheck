@@ -28,4 +28,7 @@ RULES: tuple[tuple[str, str, str], ...] = (
     ("FC204", "ERROR", "UART download mode left open"),
     ("FC205", "ERROR", "Flash encryption key block is readable"),
     ("FC206", "ERROR", "Flash encryption key block is writeable"),
+    ("FC207", "WARN", "SECURE_BOOT_AGGRESSIVE_REVOKE eFuse not burned"),
+    ("FC208", "ERROR", "All 3 Secure Boot v2 digest slots are revoked"),
+    ("FC209", "WARN", "All 6 key blocks are allocated"),
 )

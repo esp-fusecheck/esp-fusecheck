@@ -364,7 +364,10 @@ def check_efuse_json(path: Path) -> list[Finding]:
             )
         )
 
-    crypt_cnt = _efuse_val(fuses, "SPI_BOOT_CRYPT_CNT")
+    crypt_entry = _efuse_entry(fuses, "SPI_BOOT_CRYPT_CNT")
+    # Real `espefuse.py summary --format json` (v4.14+) puts a human string
+    # ("Disable"/"Enable") in "value" and the numeric bitfield ("0x0".."0x7") in "raw_value".
+    crypt_cnt = crypt_entry.get("raw_value") if "raw_value" in crypt_entry else _efuse_val(fuses, "SPI_BOOT_CRYPT_CNT")
     if isinstance(crypt_cnt, str):
         parsed = _parse_int(crypt_cnt)
         crypt_cnt = parsed if parsed is not None else crypt_cnt
@@ -406,10 +409,13 @@ def check_efuse_json(path: Path) -> list[Finding]:
         )
 
     # Check read/write protection on any XTS_AES key blocks
+    used_key_slots = 0
     for key_num in range(6):
         purpose_key = f"KEY_PURPOSE_{key_num}"
         block_key = f"BLOCK_KEY{key_num}"
         purpose = str(_efuse_val(fuses, purpose_key) or "").upper()
+        if purpose and purpose != "USER":
+            used_key_slots += 1
         if "XTS_AES" in purpose:
             block = _efuse_entry(fuses, block_key)
             if block.get("readable") is not False:
@@ -432,5 +438,43 @@ def check_efuse_json(path: Path) -> list[Finding]:
                         remediation=f"Burn write-protection for {block_key} so additional bits cannot corrupt the key.",
                     )
                 )
+
+    if not _truthy_fuse(_efuse_val(fuses, "SECURE_BOOT_AGGRESSIVE_REVOKE")):
+        findings.append(
+            Finding(
+                rule_id="FC207",
+                severity="WARN",
+                source=source,
+                message="eFuse SECURE_BOOT_AGGRESSIVE_REVOKE is not burned.",
+                remediation="Consider burning SECURE_BOOT_AGGRESSIVE_REVOKE=1 when using multiple Secure Boot v2 key digests so mismatched slots are revoked immediately.",
+            )
+        )
+
+    revoked_slots = [
+        idx
+        for idx in range(3)
+        if _truthy_fuse(_efuse_val(fuses, f"SECURE_BOOT_KEY_REVOKE{idx}"))
+    ]
+    if len(revoked_slots) == 3:
+        findings.append(
+            Finding(
+                rule_id="FC208",
+                severity="ERROR",
+                source=source,
+                message="All 3 Secure Boot v2 digest slots (SECURE_BOOT_KEY_REVOKE0..2) are revoked.",
+                remediation="No valid Secure Boot v2 key digest slots remain; this unit cannot verify future signed images.",
+            )
+        )
+
+    if used_key_slots == 6:
+        findings.append(
+            Finding(
+                rule_id="FC209",
+                severity="WARN",
+                source=source,
+                message="All 6 key blocks (KEY_PURPOSE_0..5) are allocated (no spare block left).",
+                remediation="No unused eFuse key blocks remain for future Secure Boot digest or key rotation.",
+            )
+        )
 
     return findings

@@ -125,6 +125,8 @@ Per Espressif's *Security Features Enablement Workflows* for ESP32-C3, when enab
 2. Enable **Secure Boot v2** second.
 3. Prefer the **external host-based workflow** (`espsecure` / `esptool`) for repeatable factory provisioning.
 
+See the full runbook: [docs/esp32c3-factory-checklist.md](docs/esp32c3-factory-checklist.md).
+
 ## Running Tests
 
 ```bash
