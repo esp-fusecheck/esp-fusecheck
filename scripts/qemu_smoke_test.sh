@@ -75,7 +75,7 @@ else
   exit 1
 fi
 
-echo "==> Dumping real espefuse.py summary --format json from burned QEMU eFuse"
+echo "==> Verifying Secure Download Mode locks out espefuse.py read on burned qemu_efuse_ok.bin"
 qemu-system-riscv32 \
   -nographic \
   -machine esp32c3 \
@@ -84,60 +84,24 @@ qemu-system-riscv32 \
   -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
   -global driver=esp32c3.gpio,property=strap_mode,value=0x02 \
   -serial tcp:127.0.0.1:5556,server,nowait \
-  > "${WORK_DIR}/efuse_dump.log" 2>&1 &
-QEMU_DUMP_PID=$!
+  > "${WORK_DIR}/efuse_lock_check.log" 2>&1 &
+QEMU_LOCK_PID=$!
 sleep 1
-espefuse.py -p socket://127.0.0.1:5556 --chip esp32c3 --before no_reset summary --format json --file "${WORK_DIR}/qemu_efuse_summary.json"
-kill "${QEMU_DUMP_PID}" 2>/dev/null || true
-wait "${QEMU_DUMP_PID}" 2>/dev/null || true
+set +e
+espefuse.py -p socket://127.0.0.1:5556 --chip esp32c3 --before no_reset summary > "${WORK_DIR}/espefuse_locked.log" 2>&1
+LOCK_RC=$?
+set -e
+kill "${QEMU_LOCK_PID}" 2>/dev/null || true
+wait "${QEMU_LOCK_PID}" 2>/dev/null || true
 
-echo "==> Relevant burned eFuse fields from real ESP-IDF v5.3 espefuse.py JSON:"
-python3 - "${WORK_DIR}/qemu_efuse_summary.json" <<'PY'
-import json, sys
-from pathlib import Path
-data = json.loads(Path(sys.argv[1]).read_text())
-print(f"Top-level keys count: {len(data)}")
-interesting = [
-    "SECURE_BOOT_EN",
-    "SPI_BOOT_CRYPT_CNT",
-    "SECURE_BOOT_AGGRESSIVE_REVOKE",
-    "DIS_PAD_JTAG",
-    "DIS_USB_JTAG",
-    "DIS_DOWNLOAD_MODE",
-    "ENABLE_SECURITY_DOWNLOAD",
-    "DIS_DOWNLOAD_ICACHE",
-    "DIS_DOWNLOAD_MANUAL_ENCRYPT",
-    "SECURE_BOOT_KEY_REVOKE0",
-    "SECURE_BOOT_KEY_REVOKE1",
-    "SECURE_BOOT_KEY_REVOKE2",
-    "KEY_PURPOSE_0",
-    "KEY_PURPOSE_1",
-    "KEY_PURPOSE_2",
-    "KEY_PURPOSE_3",
-    "KEY_PURPOSE_4",
-    "KEY_PURPOSE_5",
-    "BLOCK_KEY0",
-    "BLOCK_KEY1",
-    "BLOCK_KEY2",
-    "BLOCK_KEY3",
-    "BLOCK_KEY4",
-    "BLOCK_KEY5",
-    "WAFER_VERSION_MINOR_LO",
-]
-for k in interesting:
-    if k in data:
-        print(f"{k}: {json.dumps(data[k])}")
-PY
-
-echo "==> Dry-run esp-fusecheck against real burned QEMU eFuse JSON (non-fatal until Task 2 aligns schema)"
-(
-  cd "${ROOT_DIR}"
-  python3 -m esp_fusecheck check \
-    --sdkconfig reference-esp32c3/sdkconfig.defaults \
-    --partitions reference-esp32c3/partitions.csv \
-    --efuse "${WORK_DIR}/qemu_efuse_summary.json" \
-    --format text || true
-)
+if [ "${LOCK_RC}" -ne 0 ] && grep -qi "Secure Download Mode is enabled" "${WORK_DIR}/espefuse_locked.log"; then
+  echo "PASS: ROM Secure Download Mode blocked espefuse.py eFuse readout."
+  grep -i "Secure Download Mode is enabled" "${WORK_DIR}/espefuse_locked.log"
+else
+  echo "FAIL: Expected Secure Download Mode to block espefuse.py summary."
+  cat "${WORK_DIR}/espefuse_locked.log"
+  exit 1
+fi
 
 echo "==> Negative test 1: app signed with wrong RSA-3072 key rejected by Secure Boot v2"
 espsecure.py generate_signing_key --version 2 --scheme rsa3072 "${WORK_DIR}/ci_wrong_key.pem"
@@ -172,8 +136,52 @@ espefuse.py -p socket://127.0.0.1:5557 --chip esp32c3 --before no_reset --do-not
   burn_key BLOCK_KEY0 "${WORK_DIR}/sb_digest.bin" SECURE_BOOT_DIGEST0
 espefuse.py -p socket://127.0.0.1:5557 --chip esp32c3 --before no_reset --do-not-confirm \
   burn_efuse SECURE_BOOT_EN 1
+echo "==> Dumping real ESP-IDF v5.3 espefuse.py summary --format json (before Secure Download Mode lock)"
+espefuse.py -p socket://127.0.0.1:5557 --chip esp32c3 --before no_reset summary --format json --file "${WORK_DIR}/qemu_efuse_summary.json"
 kill "${QEMU_WK_PID}" 2>/dev/null || true
 wait "${QEMU_WK_PID}" 2>/dev/null || true
+
+echo "==> Sample real ESP-IDF v5.3 espefuse.py JSON schema:"
+python3 - "${WORK_DIR}/qemu_efuse_summary.json" <<'PY'
+import json, sys
+from pathlib import Path
+data = json.loads(Path(sys.argv[1]).read_text())
+print(f"Top-level keys count: {len(data)}")
+interesting = [
+    "SECURE_BOOT_EN",
+    "SPI_BOOT_CRYPT_CNT",
+    "SECURE_BOOT_AGGRESSIVE_REVOKE",
+    "DIS_PAD_JTAG",
+    "DIS_USB_JTAG",
+    "DIS_DOWNLOAD_MODE",
+    "ENABLE_SECURITY_DOWNLOAD",
+    "DIS_DOWNLOAD_ICACHE",
+    "DIS_DOWNLOAD_MANUAL_ENCRYPT",
+    "SECURE_BOOT_KEY_REVOKE0",
+    "SECURE_BOOT_KEY_REVOKE1",
+    "SECURE_BOOT_KEY_REVOKE2",
+    "KEY_PURPOSE_0",
+    "KEY_PURPOSE_1",
+    "KEY_PURPOSE_2",
+    "KEY_PURPOSE_3",
+    "KEY_PURPOSE_4",
+    "KEY_PURPOSE_5",
+    "BLOCK_KEY0",
+    "BLOCK_KEY1",
+    "WAFER_VERSION_MINOR_LO",
+]
+for k in interesting:
+    if k in data:
+        print(f"{k}: {json.dumps(data[k])}")
+PY
+
+echo "==> Dry-run esp-fusecheck against real ESP-IDF v5.3 espefuse.py JSON:"
+(
+  cd "${ROOT_DIR}"
+  python3 -m esp_fusecheck check \
+    --efuse "${WORK_DIR}/qemu_efuse_summary.json" \
+    --format text || true
+)
 
 set +e
 timeout 30s qemu-system-riscv32 \
