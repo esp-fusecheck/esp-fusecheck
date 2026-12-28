@@ -2,6 +2,8 @@
 
 Pre-flight linter and headless QEMU smoke test for **ESP32-C3** Secure Boot v2, Flash Encryption, and eFuse configs before factory flashing.
 
+**Why this exists:** ESP32 eFuses are one-time-programmable — catching dev-mode encryption flags, unlocked JTAG/UART download hatches, or mis-sized partition offsets *before* factory flashing prevents irreversible mistakes.
+
 > **Important:** Emulator tests (QEMU with virtual eFuses) catch configuration and boot-flow mistakes cheaply in CI, but they do **not** guarantee behavior on physical silicon. Always validate your exact factory flashing flow on sacrificial development boards before touching production units.
 
 ## What It Checks
@@ -50,6 +52,23 @@ Output JSON for CI pipelines:
 python3 -m esp_fusecheck check --sdkconfig path/to/sdkconfig --format json
 ```
 
+### Example Failure Output
+
+Running against a misconfigured `sdkconfig` + `espefuse.py` dump (`tests/fixtures/sdkconfig.bad` and `efuse.bad.json`):
+
+```text
+[ERROR] FC004 (tests/fixtures/sdkconfig.bad): Flash Encryption is in DEVELOPMENT mode (allows plaintext flashing & disabling encryption).
+  Fix: Switch to CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y before factory flashing.
+[ERROR] FC006 (tests/fixtures/sdkconfig.bad): JTAG debugging is allowed with Secure Boot enabled. (CONFIG_SECURE_BOOT_ALLOW_JTAG=y)
+  Fix: Disable CONFIG_SECURE_BOOT_ALLOW_JTAG in production.
+[ERROR] FC009 (tests/fixtures/sdkconfig.bad): UART bootloader flash decryption is left enabled (allows plaintext flash readout). (CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_DEC=y)
+  Fix: Disable CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_DEC immediately.
+[ERROR] FC202 (tests/fixtures/efuse.bad.json): eFuse SPI_BOOT_CRYPT_CNT is 1 (expected 7 / 0b111 for permanent Release Flash Encryption).
+  Fix: In Release mode, SPI_BOOT_CRYPT_CNT must be 7 (0b111) so Flash Encryption cannot be disabled.
+[ERROR] FC205 (tests/fixtures/efuse.bad.json): BLOCK_KEY0 (XTS_AES_128_KEY) is still readable (read-protection eFuse not burned).
+  Fix: Burn read-protection for BLOCK_KEY0 so software cannot dump the flash encryption key.
+```
+
 ## GitHub Action Usage
 
 ```yaml
@@ -75,4 +94,4 @@ python3 -m unittest discover -s tests -v
 ## Status & Scope (v0.1)
 
 - Currently targets **ESP32-C3** (ESP-IDF v5.x).
-- Need a human second set of eyes on your `sdkconfig`, `partitions.csv`, and `espefuse.py` dump before a production run? Open a GitHub Issue or Discussion to ask about an async pre-production review.
+- Need a human second set of eyes before a production run? **Don't post live keys or production dumps publicly** — open a GitHub Issue or Discussion to request a private async pre-production review.
