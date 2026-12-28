@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `FC104` false positive when the `nvs_keys` partition uses a numeric type or subtype.
+- Docs: the factory checklist and README overstated the `nvs_keys` requirement, the `merge_bin` flag warning and what the tamper test proves.
+
 ## 0.1.1
 
 ### Fixed

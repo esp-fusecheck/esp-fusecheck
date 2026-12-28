@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -57,6 +58,14 @@ class TestEspFusecheck(unittest.TestCase):
             with self.subTest(scheme=scheme):
                 ids = {f.rule_id for f in check_partitions(partitions, cfg=cfg)}
                 self.assertEqual("FC104" in ids, expected)
+
+    def test_fc104_accepts_numeric_nvs_keys_subtype(self) -> None:
+        cfg = {"CONFIG_NVS_ENCRYPTION": "y"}
+        for row in ("k, data, 0x04, , 0x1000,", "k, 0x01, 4, , 0x1000,"):
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "p.csv"
+                path.write_text(row + "\n")
+                self.assertNotIn("FC104", {f.rule_id for f in check_partitions(path, cfg=cfg)})
 
     def test_bad_efuse_catches_unlocked_fuses(self) -> None:
         ids = {f.rule_id for f in check_efuse_json(FIXTURES / "efuse.bad.json")}

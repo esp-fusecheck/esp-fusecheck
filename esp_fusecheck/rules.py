@@ -272,7 +272,8 @@ def check_partitions(
             name, ptype, subtype, offset_s, size_s = parts[:5]
             offset = _parse_int(offset_s) if offset_s else None
             size = _parse_int(size_s) if size_s else None
-            if subtype == "nvs_keys":
+            # ESP-IDF also accepts numbers here: nvs_keys is data (0x01) subtype 0x04.
+            if subtype == "nvs_keys" or (ptype in ("data", "0x01", "1") and _parse_int(subtype) == 4):
                 has_nvs_keys = True
             rows.append((lineno, name, ptype, subtype, offset, size))
 

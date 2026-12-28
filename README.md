@@ -16,7 +16,7 @@ Pre-flight linter and headless QEMU smoke test for **ESP32-C3** Secure Boot v2, 
 2. **`partitions.csv` rules:**
    - App partitions aligned to 64 KB (`0x10000`) boundaries.
    - No partition overlapping the bootloader or partition table offset.
-   - `nvs_keys` partition present when NVS encryption is enabled.
+   - `nvs_keys` partition present when NVS encryption is enabled (not required with the HMAC key scheme).
 3. **`espefuse.py summary --format json` rules (optional):**
    - `SECURE_BOOT_EN` burned.
    - `SPI_BOOT_CRYPT_CNT` permanently locked (`7` / `0b111`, not dev-mode `1`).
@@ -25,7 +25,7 @@ Pre-flight linter and headless QEMU smoke test for **ESP32-C3** Secure Boot v2, 
 4. **Headless ESP32-C3 QEMU smoke test (`scripts/qemu_smoke_test.sh`):**
    - Builds `reference-esp32c3/` with an ephemeral key, burns virtual eFuses, and asserts:
      - **Positive test:** Signed firmware boots cleanly.
-     - **Negative test:** Tampered / unsigned firmware is rejected by Secure Boot v2.
+     - **Negative tests:** An app signed with the wrong key is rejected by Secure Boot v2; a tampered image is rejected by the image checksum.
 
 ## Quick Start (Local, Zero Dependencies)
 

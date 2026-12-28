@@ -34,7 +34,7 @@ A repeatable, operator-ready checklist for enabling **Flash Encryption (Release 
   - `CONFIG_SECURE_BOOT_ALLOW_JTAG`, `CONFIG_SECURE_BOOT_ALLOW_ROM_BASIC`, and `CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_{ENC,DEC,CACHE}` all **disabled**
   - `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y` (or permanent download mode disable if no recovery/re-flash is needed)
 - [ ] **App partitions** are 64 KB (`0x10000`) aligned and do not overlap the partition table offset.
-- [ ] If `CONFIG_NVS_ENCRYPTION=y`, confirm `partitions.csv` includes an `nvs_keys` partition (at least `0x1000`).
+- [ ] If `CONFIG_NVS_ENCRYPTION=y` with the flash-encryption key scheme, confirm `partitions.csv` includes an `nvs_keys` partition (at least `0x1000`). The HMAC scheme (`CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y`) does not need one.
 
 ---
 
@@ -56,7 +56,7 @@ A repeatable, operator-ready checklist for enabling **Flash Encryption (Release 
    ```
 4. **Watch out for two real ESP-IDF / `esptool.py` footguns:**
    - **Missing bootloader in `@flash_args`:** When Secure Boot is enabled, ESP-IDF intentionally omits `bootloader.bin` from `build/flash_args`. Always pass `0x0 bootloader-signed.bin` explicitly when assembling factory images or flashing fresh boards.
-   - **`merge_bin` corrupting the signed bootloader signature:** Never pass `--flash_size 4MB`, `--flash_mode dio`, or `--flash_freq 80m` when running `esptool.py merge_bin` on an already-signed bootloader — changing those header bytes invalidates the RSA-PSS signature (`Sig block 0 invalid: Image digest does not match`, `error 8194`). Always pass:
+   - **`merge_bin` rewriting the signed bootloader header:** `--flash_mode`, `--flash_freq` or `--flash_size` values that differ from the bootloader's header change its bytes and invalidate the signature (`Sig block 0 invalid: Image digest does not match`, `error 8194`). Our CI hit this when passing `dio`, `80m` and `4MB` together; we have not isolated which flag caused it. Pass `keep` for all three, and check that no `ESPTOOL_F*` environment variables override them:
      ```bash
      esptool.py --chip esp32c3 merge_bin \
        --output factory_merged.bin \
