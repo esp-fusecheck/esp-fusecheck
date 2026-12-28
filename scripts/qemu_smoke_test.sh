@@ -23,12 +23,14 @@ idf.py build
 echo "==> Creating merged 4MB flash image and 1KB virtual eFuse file"
 # Note: when Secure Boot is enabled, ESP-IDF intentionally omits bootloader.bin
 # from @flash_args, so pass the signed bootloader, partition table, and app offsets explicitly.
+# Use --flash_size keep so esptool does NOT patch the signed bootloader header
+# (patching flash_size/mode/freq invalidates the Secure Boot v2 RSA-PSS signature).
 (
   cd build
   esptool.py --chip esp32c3 merge_bin \
     --output "${WORK_DIR}/flash_ok.bin" \
     --fill-flash-size 4MB \
-    --flash_mode dio --flash_freq 80m --flash_size 4MB \
+    --flash_mode keep --flash_freq keep --flash_size keep \
     0x0 bootloader/bootloader.bin \
     0x10000 partition_table/partition-table.bin \
     0x20000 esp_fusecheck_ref_c3.bin
@@ -85,7 +87,7 @@ PY
   esptool.py --chip esp32c3 merge_bin \
     --output "${WORK_DIR}/flash_tampered.bin" \
     --fill-flash-size 4MB \
-    --flash_mode dio --flash_freq 80m --flash_size 4MB \
+    --flash_mode keep --flash_freq keep --flash_size keep \
     0x0 bootloader/bootloader.bin \
     0x10000 partition_table/partition-table.bin \
     0x20000 esp_fusecheck_ref_c3.bin
