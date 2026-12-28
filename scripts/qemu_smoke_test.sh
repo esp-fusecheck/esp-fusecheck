@@ -183,16 +183,18 @@ echo "==> Verifying esp-fusecheck parses real ESP-IDF v5.3 espefuse.py JSON:"
     --partitions reference-esp32c3/partitions.csv \
     --efuse "${WORK_DIR}/qemu_efuse_summary.json" \
     --format json || true)"
-  echo "${JSON_OUT}" | python3 -c '
+  python3 - <<'PY' <<< "${JSON_OUT}"
 import json, sys
 data = json.load(sys.stdin)
 by_id = {f["rule_id"]: f["message"] for f in data["findings"]}
 print("Detected eFuse rules:", sorted(k for k in by_id if k.startswith("FC2")))
-assert "FC202" in by_id and "is 0 " in by_id["FC202"], f"Unexpected FC202: {by_id.get(\"FC202\")}"
+fc202 = by_id.get("FC202")
+fc201 = by_id.get("FC201")
+assert fc202 and "is 0 " in fc202, f"Unexpected FC202: {fc202}"
 assert "FC203" in by_id and "FC204" in by_id and "FC207" in by_id, f"Missing rules: {sorted(by_id)}"
-assert "FC201" not in by_id, f"Unexpected FC201: {by_id.get(\"FC201\")}"
+assert fc201 is None, f"Unexpected FC201: {fc201}"
 print("PASS: esp-fusecheck accurately parsed real ESP-IDF v5.3 espefuse.py JSON (raw_value).")
-'
+PY
 )
 
 set +e
