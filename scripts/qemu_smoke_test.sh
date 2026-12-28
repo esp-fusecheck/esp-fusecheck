@@ -20,37 +20,75 @@ echo "==> Building ESP32-C3 reference firmware"
 idf.py set-target esp32c3
 idf.py build
 
+echo "==> Creating merged 4MB flash image and 1KB virtual eFuse file"
+(
+  cd build
+  esptool.py --chip esp32c3 merge_bin \
+    --output "${WORK_DIR}/flash_ok.bin" \
+    --fill-flash-size 4MB \
+    @flash_args
+)
+dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_ok.bin" status=none
+
 echo "==> Positive test: booting signed firmware in headless QEMU"
 set +e
-timeout 25s idf.py qemu --efuse-file "${WORK_DIR}/qemu_efuse.bin" monitor > "${WORK_DIR}/boot_ok.log" 2>&1
+timeout 60s qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_ok.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_ok.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -serial mon:stdio > "${WORK_DIR}/boot_ok.log" 2>&1
 set -e
 
 if grep -q "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_ok.log"; then
   echo "PASS: Signed ESP32-C3 firmware booted in QEMU."
+  grep "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_ok.log"
 else
   echo "FAIL: Expected ESP_FUSECHECK_BOOT_OK marker not found in QEMU output."
-  cat "${WORK_DIR}/boot_ok.log"
+  tail -n 120 "${WORK_DIR}/boot_ok.log"
   exit 1
 fi
 
 echo "==> Negative test: tampering with app binary and verifying Secure Boot rejection"
-APP_BIN="build/esp_fusecheck_ref_c3.bin"
 python3 - <<'PY'
 from pathlib import Path
 p = Path("build/esp_fusecheck_ref_c3.bin")
 data = bytearray(p.read_bytes())
-data[256] ^= 0xFF
+data[0x1000] ^= 0xFF
 p.write_bytes(data)
 PY
 
+(
+  cd build
+  esptool.py --chip esp32c3 merge_bin \
+    --output "${WORK_DIR}/flash_tampered.bin" \
+    --fill-flash-size 4MB \
+    @flash_args
+)
+dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_tampered.bin" status=none
+
 set +e
-timeout 20s idf.py qemu --efuse-file "${WORK_DIR}/qemu_efuse.bin" monitor > "${WORK_DIR}/boot_tampered.log" 2>&1
+timeout 30s qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_tampered.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_tampered.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -serial mon:stdio > "${WORK_DIR}/boot_tampered.log" 2>&1
 set -e
 
 if grep -q "ESP_FUSECHECK_BOOT_OK" "${WORK_DIR}/boot_tampered.log"; then
   echo "FAIL: Tampered firmware unexpectedly booted!"
-  cat "${WORK_DIR}/boot_tampered.log"
+  tail -n 120 "${WORK_DIR}/boot_tampered.log"
   exit 1
+fi
+
+if grep -iEq "signature.*fail|verification failed|invalid.*image|checksum failed|hash.*fail|secure boot.*fail" "${WORK_DIR}/boot_tampered.log"; then
+  echo "PASS: Tampered firmware was rejected by bootloader before app_main."
+  grep -iE "signature.*fail|verification failed|invalid.*image|checksum failed|hash.*fail|secure boot.*fail" "${WORK_DIR}/boot_tampered.log" | head -n 10
 else
-  echo "PASS: Tampered firmware was rejected before app_main."
+  echo "FAIL: Tampered firmware did not print expected verification failure log."
+  tail -n 120 "${WORK_DIR}/boot_tampered.log"
+  exit 1
 fi
