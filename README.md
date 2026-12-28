@@ -84,6 +84,8 @@ Running against a misconfigured `sdkconfig` + `espefuse.py` dump (`tests/fixture
     partitions: partitions.csv
 ```
 
+The Action also adds a findings table to the run's job summary page.
+
 To show findings in GitHub code scanning, write SARIF and upload it. `if: always()` matters: the check step fails when it finds errors.
 
 ```yaml

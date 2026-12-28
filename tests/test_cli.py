@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from esp_fusecheck.cli import main
+from esp_fusecheck.cli import _format_markdown, main
+from esp_fusecheck.rules import Finding
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -31,6 +32,23 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("FC004", out)
         self.assertNotIn("FC006", out)
         self.assertIn("FC004, FC006", err)
+
+    def test_summary_file_appends_and_keeps_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / "summary.md"
+            summary.write_text("existing\n")
+            code, out, _ = _run("--summary-file", str(summary), sdkconfig="sdkconfig.bad")
+            text = summary.read_text(encoding="utf-8")
+        self.assertEqual(code, 1)
+        self.assertTrue(text.startswith("existing\n"))
+        self.assertIn("| ERROR | FC004 |", text)
+        self.assertIn("Summary:", out)
+
+    def test_markdown_escapes_cells_and_lists_ignored(self):
+        report = _format_markdown([Finding("FC1", "ERROR", "a|b", "<img>\nx", "fix")], ["FC2"])
+        self.assertIn("a\\|b", report)
+        self.assertIn("&lt;img&gt; x", report)
+        self.assertIn("Ignored 1 finding(s): FC2", report)
 
 
 if __name__ == "__main__":

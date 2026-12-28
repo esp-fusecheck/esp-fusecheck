@@ -32,6 +32,34 @@ def _format_text(findings: list[Finding]) -> str:
     return "\n".join(lines)
 
 
+def _md_cell(text: str) -> str:
+    # Sources and messages can carry text from repo files; keep it inert in the table.
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    for char in "\\`*_[]|":
+        text = text.replace(char, "\\" + char)
+    return " ".join(text.split())
+
+
+def _format_markdown(findings: list[Finding], ignored: list[str]) -> str:
+    lines = ["## esp-fusecheck", ""]
+    if not findings:
+        lines.append("✅ **PASS:** no pre-flight security issues found.")
+    else:
+        errors = sum(1 for f in findings if f.severity == "ERROR")
+        warns = sum(1 for f in findings if f.severity == "WARN")
+        lines.append(f"**{errors} error(s), {warns} warning(s)**")
+        lines.append("")
+        lines.append("| Severity | Rule | Source | Finding | Fix |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for f in findings:
+            cells = (f.severity, f.rule_id, f.source, f.message, f.remediation)
+            lines.append("| " + " | ".join(_md_cell(v) for v in cells) + " |")
+    if ignored:
+        lines.append("")
+        lines.append(f"Ignored {len(ignored)} finding(s): {', '.join(sorted(set(ignored)))}")
+    return "\n".join(lines)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="esp-fusecheck",
@@ -45,9 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
     check_p.add_argument("--partitions", type=Path, help="Optional path to partitions.csv")
     check_p.add_argument("--efuse", type=Path, help="Optional path to espefuse.py summary --format json")
     check_p.add_argument("--strict", action="store_true", help="Exit non-zero on warnings as well as errors")
-    check_p.add_argument("--format", choices=["text", "json", "sarif"], default="text", help="Output format")
+    check_p.add_argument("--format", choices=["text", "json", "sarif", "markdown"], default="text", help="Output format")
     check_p.add_argument(
         "--output", type=Path, help="Write the --format output to this file and print text to stdout"
+    )
+    check_p.add_argument(
+        "--summary-file", type=Path, help="Also append a Markdown report to this file"
     )
     check_p.add_argument(
         "--ignore",
@@ -106,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
             report = json.dumps(payload, indent=2)
         elif args.format == "sarif":
             report = json.dumps(to_sarif(findings), indent=2)
+        elif args.format == "markdown":
+            report = _format_markdown(findings, suppressed)
         else:
             report = _format_text(findings)
 
@@ -118,6 +151,14 @@ def main(argv: list[str] | None = None) -> int:
             print(_format_text(findings))
         else:
             print(report)
+
+        if args.summary_file:
+            # A summary is a convenience: failing to write it must not change the result.
+            try:
+                with args.summary_file.open("a", encoding="utf-8") as handle:
+                    handle.write(_format_markdown(findings, suppressed) + "\n")
+            except OSError as exc:
+                print(f"Warning: could not write summary {args.summary_file}: {exc}", file=sys.stderr)
 
         has_error = any(f.severity == "ERROR" for f in findings)
         has_warn = any(f.severity == "WARN" for f in findings)

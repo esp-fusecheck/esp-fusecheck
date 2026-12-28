@@ -17,7 +17,7 @@ inputs:
     required: false
     default: "false"
   format:
-    description: "Output format: text, json, or sarif"
+    description: "Output format: text, json, sarif, or markdown"
     required: false
     default: "text"
   sarif-file:
@@ -58,6 +58,9 @@ runs:
         fi
         if [ -n "$FC_IGNORE" ]; then
           ARGS+=(--ignore "$FC_IGNORE")
+        fi
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          ARGS+=(--summary-file "$GITHUB_STEP_SUMMARY")
         fi
         if [ "$FC_STRICT" = "true" ]; then
           ARGS+=(--strict)
