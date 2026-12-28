@@ -64,6 +64,40 @@ jobs:
           assert uri == "tests/fixtures/sdkconfig.bad", uri
           PY
 
+      - name: Create a sample ESP-IDF project
+        env:
+          PROJ: ${{ runner.temp }}/proj
+        run: |
+          mkdir -p "$PROJ"
+          cp tests/fixtures/sdkconfig.good "$PROJ/sdkconfig"
+          printf '\nCONFIG_PARTITION_TABLE_CUSTOM=y\nCONFIG_PARTITION_TABLE_CUSTOM_FILENAME="parts.csv"\n' >> "$PROJ/sdkconfig"
+          cp tests/fixtures/partitions.good.csv "$PROJ/parts.csv"
+
+      - name: project input passes on a good project
+        uses: ./
+        with:
+          project: ${{ runner.temp }}/proj
+
+      - name: Break the project's partition table
+        env:
+          PROJ: ${{ runner.temp }}/proj
+        run: cp tests/fixtures/partitions.bad.csv "$PROJ/parts.csv"
+
+      - name: project input follows the custom partition table (expected failure)
+        id: bad-project
+        continue-on-error: true
+        uses: ./
+        with:
+          project: ${{ runner.temp }}/proj
+          sarif-file: project.sarif
+
+      - name: Verify the partition findings
+        env:
+          OUTCOME: ${{ steps.bad-project.outcome }}
+        run: |
+          test "$OUTCOME" = "failure"
+          grep -q '"ruleId": "FC1' project.sarif
+
   qemu-esp32c3-smoke:
     name: Headless ESP32-C3 QEMU Secure Boot smoke test
     runs-on: ubuntu-latest

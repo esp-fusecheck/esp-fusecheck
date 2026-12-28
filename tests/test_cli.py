@@ -1,10 +1,12 @@
 import contextlib
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from esp_fusecheck.cli import _format_markdown, main
+from esp_fusecheck.rule_catalog import RULES
 from esp_fusecheck.rules import Finding
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -49,6 +51,18 @@ class CliTests(unittest.TestCase):
         self.assertIn("a\\|b", report)
         self.assertIn("&lt;img&gt; x", report)
         self.assertIn("Ignored 1 finding(s): FC2", report)
+
+    def test_catalog_matches_rules_py(self):
+        source = (FIXTURES.parent.parent / "esp_fusecheck" / "rules.py").read_text()
+        emitted = dict(re.findall(r'rule_id="(FC\d+)",\s*severity="(\w+)"', source))
+        emitted.update({rule_id: "ERROR" for rule_id in re.findall(r'"(FC\d+)",\n\s*"CONFIG_', source)})
+        self.assertEqual(emitted, {rule_id: severity for rule_id, severity, _ in RULES})
+
+    def test_list_rules(self):
+        for fmt in ("text", "markdown"):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(["list-rules", "--format", fmt]), 0)
+            self.assertIn("FC206", out.getvalue())
 
 
 if __name__ == "__main__":

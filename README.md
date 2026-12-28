@@ -58,6 +58,12 @@ Suppress an intentional exception by rule ID (the Action takes the same value as
 python3 -m esp_fusecheck check --sdkconfig path/to/sdkconfig --ignore FC014,FC015
 ```
 
+List rule IDs (for `--ignore`):
+
+```bash
+python3 -m esp_fusecheck list-rules
+```
+
 Output JSON for CI pipelines:
 
 ```bash

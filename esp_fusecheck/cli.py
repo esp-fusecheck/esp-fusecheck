@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .discover import DiscoveryError, find_partitions, find_sdkconfig
+from .rule_catalog import RULES
 from .rules import (
     Finding,
     check_efuse_json,
@@ -61,6 +62,13 @@ def _format_markdown(findings: list[Finding], ignored: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _format_rules(fmt: str) -> str:
+    if fmt == "markdown":
+        rows = [f"| {rule_id} | {severity} | {summary.replace('_', chr(92) + '_')} |" for rule_id, severity, summary in RULES]
+        return "\n".join(["| Rule | Severity | Summary |", "| --- | --- | --- |", *rows])
+    return "\n".join(f"{rule_id}  {severity:<5}  {summary}" for rule_id, severity, summary in RULES)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="esp-fusecheck",
@@ -94,12 +102,18 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="RULE_ID[,RULE_ID]",
         help="Suppress findings by rule ID (repeatable or comma-separated)",
     )
+    list_p = sub.add_parser("list-rules", help="List rule IDs, severities, and summaries.")
+    list_p.add_argument("--format", choices=["text", "markdown"], default="text", help="Output format")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "list-rules":
+        print(_format_rules(args.format))
+        return 0
 
     if args.command == "check":
         if args.project:
