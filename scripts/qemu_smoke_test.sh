@@ -111,7 +111,7 @@ fi
 
 if grep -iEq "signature.*fail|verification failed|invalid.*image|checksum failed|hash.*fail|secure boot.*fail" "${WORK_DIR}/boot_tampered.log"; then
   echo "PASS: Tampered firmware was rejected by bootloader before app_main."
-  grep -iE "signature.*fail|verification failed|invalid.*image|checksum failed|hash.*fail|secure boot.*fail" "${WORK_DIR}/boot_tampered.log" | head -n 10
+  grep -m 10 -iE "signature.*fail|verification failed|invalid.*image|checksum failed|hash.*fail|secure boot.*fail" "${WORK_DIR}/boot_tampered.log"
 else
   echo "FAIL: Tampered firmware did not print expected verification failure log."
   tail -n 120 "${WORK_DIR}/boot_tampered.log"
