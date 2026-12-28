@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .discover import DiscoveryError, find_partitions, find_sdkconfig
 from .rules import (
     Finding,
     check_efuse_json,
@@ -69,7 +70,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     check_p = sub.add_parser("check", help="Run pre-flight checks on ESP-IDF config files.")
-    check_p.add_argument("--sdkconfig", type=Path, required=True, help="Path to sdkconfig or sdkconfig.defaults")
+    source = check_p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sdkconfig", type=Path, help="Path to sdkconfig or sdkconfig.defaults")
+    source.add_argument(
+        "--project",
+        type=Path,
+        help="ESP-IDF project directory: uses its generated sdkconfig and custom partition CSV",
+    )
     check_p.add_argument("--partitions", type=Path, help="Optional path to partitions.csv")
     check_p.add_argument("--efuse", type=Path, help="Optional path to espefuse.py summary --format json")
     check_p.add_argument("--strict", action="store_true", help="Exit non-zero on warnings as well as errors")
@@ -95,6 +102,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "check":
+        if args.project:
+            try:
+                args.sdkconfig = find_sdkconfig(args.project)
+                if not args.partitions:
+                    args.partitions = find_partitions(args.project, args.sdkconfig)
+            except DiscoveryError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 2
+            used = [str(p) for p in (args.sdkconfig, args.partitions) if p]
+            print(f"Note: checking {', '.join(used)}", file=sys.stderr)
+
         if not args.sdkconfig.is_file():
             print(f"Error: sdkconfig file not found: {args.sdkconfig}", file=sys.stderr)
             return 2

@@ -37,6 +37,12 @@ python3 -m esp_fusecheck check \
   --partitions reference-esp32c3/partitions.csv
 ```
 
+Or point it at a built (or `idf.py reconfigure`d) project. It reads the generated `sdkconfig` and, if set, the custom partition CSV (the Action takes `project` too):
+
+```bash
+python3 -m esp_fusecheck check --project .
+```
+
 Include an `espefuse.py summary --format json` dump:
 
 ```bash

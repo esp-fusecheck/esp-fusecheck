@@ -2,8 +2,13 @@ name: "esp-fusecheck"
 description: "Pre-flight linter for ESP32-C3 Secure Boot v2, Flash Encryption, partition tables, and eFuse dumps."
 inputs:
   sdkconfig:
-    description: "Path to sdkconfig or sdkconfig.defaults"
-    required: true
+    description: "Path to sdkconfig or sdkconfig.defaults (set this or project)"
+    required: false
+    default: ""
+  project:
+    description: "ESP-IDF project directory with a generated sdkconfig (set this or sdkconfig)"
+    required: false
+    default: ""
   partitions:
     description: "Optional path to partitions.csv"
     required: false
@@ -36,6 +41,7 @@ runs:
       # Inputs go through env so their values are never parsed as shell code.
       env:
         FC_SDKCONFIG: ${{ inputs.sdkconfig }}
+        FC_PROJECT: ${{ inputs.project }}
         FC_PARTITIONS: ${{ inputs.partitions }}
         FC_EFUSE: ${{ inputs.efuse }}
         FC_STRICT: ${{ inputs.strict }}
@@ -44,7 +50,13 @@ runs:
         FC_IGNORE: ${{ inputs.ignore }}
         FC_ACTION_PATH: ${{ github.action_path }}
       run: |
-        ARGS=(--sdkconfig "$FC_SDKCONFIG")
+        ARGS=()
+        if [ -n "$FC_SDKCONFIG" ]; then
+          ARGS+=(--sdkconfig "$FC_SDKCONFIG")
+        fi
+        if [ -n "$FC_PROJECT" ]; then
+          ARGS+=(--project "$FC_PROJECT")
+        fi
         if [ -n "$FC_SARIF_FILE" ]; then
           ARGS+=(--format sarif --output "$FC_SARIF_FILE")
         else
