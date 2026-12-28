@@ -27,6 +27,43 @@ jobs:
             --partitions reference-esp32c3/partitions.csv \
             --strict
 
+  action-self-test:
+    name: GitHub Action self-test (uses ./)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Good config passes
+        uses: ./
+        with:
+          sdkconfig: reference-esp32c3/sdkconfig.defaults
+          partitions: reference-esp32c3/partitions.csv
+          strict: "true"
+
+      - name: Bad config fails (expected)
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          sdkconfig: tests/fixtures/sdkconfig.bad
+          sarif-file: esp-fusecheck.sarif
+          ignore: FC006
+
+      - name: Verify failure, SARIF contents, and ignore
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+        run: |
+          test "$OUTCOME" = "failure"
+          python3 - <<'PY'
+          import json
+          run = json.load(open("esp-fusecheck.sarif"))["runs"][0]
+          rules = {r["ruleId"] for r in run["results"]}
+          assert "FC004" in rules, rules
+          assert "FC006" not in rules, rules
+          uri = run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+          assert uri == "tests/fixtures/sdkconfig.bad", uri
+          PY
+
   qemu-esp32c3-smoke:
     name: Headless ESP32-C3 QEMU Secure Boot smoke test
     runs-on: ubuntu-latest
