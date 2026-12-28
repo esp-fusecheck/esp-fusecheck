@@ -24,6 +24,10 @@ inputs:
     description: "Optional path to write a SARIF report to (overrides format; the log stays text)"
     required: false
     default: ""
+  ignore:
+    description: "Comma-separated rule IDs to suppress, e.g. FC014,FC015"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -37,6 +41,7 @@ runs:
         FC_STRICT: ${{ inputs.strict }}
         FC_FORMAT: ${{ inputs.format }}
         FC_SARIF_FILE: ${{ inputs.sarif-file }}
+        FC_IGNORE: ${{ inputs.ignore }}
         FC_ACTION_PATH: ${{ github.action_path }}
       run: |
         ARGS=(--sdkconfig "$FC_SDKCONFIG")
@@ -50,6 +55,9 @@ runs:
         fi
         if [ -n "$FC_EFUSE" ]; then
           ARGS+=(--efuse "$FC_EFUSE")
+        fi
+        if [ -n "$FC_IGNORE" ]; then
+          ARGS+=(--ignore "$FC_IGNORE")
         fi
         if [ "$FC_STRICT" = "true" ]; then
           ARGS+=(--strict)

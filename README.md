@@ -46,6 +46,12 @@ python3 -m esp_fusecheck check \
   --efuse tests/fixtures/efuse.good.json
 ```
 
+Suppress an intentional exception by rule ID (the Action takes the same value as `ignore`). Suppressed rules are reported on stderr:
+
+```bash
+python3 -m esp_fusecheck check --sdkconfig path/to/sdkconfig --ignore FC014,FC015
+```
+
 Output JSON for CI pipelines:
 
 ```bash

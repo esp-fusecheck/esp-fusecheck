@@ -49,6 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
     check_p.add_argument(
         "--output", type=Path, help="Write the --format output to this file and print text to stdout"
     )
+    check_p.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        metavar="RULE_ID[,RULE_ID]",
+        help="Suppress findings by rule ID (repeatable or comma-separated)",
+    )
     return parser
 
 
@@ -74,7 +81,20 @@ def main(argv: list[str] | None = None) -> int:
             if not args.efuse.is_file():
                 print(f"Error: efuse JSON file not found: {args.efuse}", file=sys.stderr)
                 return 2
-            findings.extend(check_efuse_json(args.efuse))
+            try:
+                findings.extend(check_efuse_json(args.efuse))
+            except (OSError, ValueError) as exc:
+                print(f"Error: could not read efuse JSON {args.efuse}: {exc}", file=sys.stderr)
+                return 2
+
+        ignore = {r.strip().upper() for value in args.ignore for r in value.split(",") if r.strip()}
+        suppressed = [f.rule_id for f in findings if f.rule_id in ignore]
+        findings = [f for f in findings if f.rule_id not in ignore]
+        if suppressed:
+            print(
+                f"Note: ignored {len(suppressed)} finding(s): {', '.join(sorted(set(suppressed)))}",
+                file=sys.stderr,
+            )
 
         if args.format == "json":
             payload = {
