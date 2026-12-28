@@ -33,7 +33,23 @@ echo "==> Creating merged 4MB flash image and 1KB virtual eFuse file"
     0x10000 partition_table/partition-table.bin \
     0x20000 esp_fusecheck_ref_c3.bin
 )
+echo "==> Preparing 1KB virtual eFuse file with ESP32-C3 chip rev v0.3 (ECO3)"
 dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_ok.bin" status=none
+qemu-system-riscv32 \
+  -nographic \
+  -machine esp32c3 \
+  -drive file="${WORK_DIR}/flash_ok.bin",if=mtd,format=raw \
+  -drive file="${WORK_DIR}/qemu_efuse_ok.bin",if=none,format=raw,id=efuse \
+  -global driver=nvram.esp32c3.efuse,property=drive,value=efuse \
+  -global driver=esp32c3.gpio,property=strap_mode,value=0x02 \
+  -serial tcp:127.0.0.1:5555,server,nowait \
+  > "${WORK_DIR}/efuse_prep.log" 2>&1 &
+QEMU_PREP_PID=$!
+sleep 1
+espefuse.py -p socket://127.0.0.1:5555 --chip esp32c3 --before no_reset --do-not-confirm burn_efuse WAFER_VERSION_MINOR_LO 3
+kill "${QEMU_PREP_PID}" 2>/dev/null || true
+wait "${QEMU_PREP_PID}" 2>/dev/null || true
+cp "${WORK_DIR}/qemu_efuse_ok.bin" "${WORK_DIR}/qemu_efuse_tampered.bin"
 
 echo "==> Positive test: booting signed firmware in headless QEMU"
 set +e
@@ -74,7 +90,6 @@ PY
     0x10000 partition_table/partition-table.bin \
     0x20000 esp_fusecheck_ref_c3.bin
 )
-dd if=/dev/zero bs=1024 count=1 of="${WORK_DIR}/qemu_efuse_tampered.bin" status=none
 
 set +e
 timeout 30s qemu-system-riscv32 \
