@@ -43,6 +43,21 @@ class TestEspFusecheck(unittest.TestCase):
         self.assertIn("FC102", ids)  # unaligned app partition
         self.assertIn("FC104", ids)  # missing nvs_keys for NVS encryption
 
+    def test_fc104_depends_on_nvs_key_scheme(self) -> None:
+        partitions = FIXTURES / "partitions.bad.csv"
+        schemes = {
+            "CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC": False,
+            "CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC": True,
+            None: True,
+        }
+        for scheme, expected in schemes.items():
+            cfg = {"CONFIG_NVS_ENCRYPTION": "y"}
+            if scheme:
+                cfg[scheme] = "y"
+            with self.subTest(scheme=scheme):
+                ids = {f.rule_id for f in check_partitions(partitions, cfg=cfg)}
+                self.assertEqual("FC104" in ids, expected)
+
     def test_bad_efuse_catches_unlocked_fuses(self) -> None:
         ids = {f.rule_id for f in check_efuse_json(FIXTURES / "efuse.bad.json")}
         self.assertEqual(ids, {"FC201", "FC202", "FC203", "FC204", "FC205", "FC206", "FC207"})

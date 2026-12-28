@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+### Fixed
+- `FC104` false positive: it no longer fires when `CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y`, which needs no `nvs_keys` partition.
+
+## 0.1.0
 
 First release. Targets ESP32-C3 with ESP-IDF v5.x.
 

@@ -308,7 +308,9 @@ def check_partitions(
                 )
             )
 
-    if _is_enabled(cfg, "CONFIG_NVS_ENCRYPTION") and not has_nvs_keys:
+    # The HMAC key scheme derives NVS keys from eFuse and needs no nvs_keys partition.
+    uses_hmac = _is_enabled(cfg, "CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC")
+    if _is_enabled(cfg, "CONFIG_NVS_ENCRYPTION") and not uses_hmac and not has_nvs_keys:
         findings.append(
             Finding(
                 rule_id="FC104",

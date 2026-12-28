@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "esp-fusecheck"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pre-flight linter and headless QEMU smoke test for ESP32 secure boot, flash encryption, and eFuse configs before factory flashing."
 readme = "README.md"
 license = {text = "MIT"}
