@@ -15,6 +15,7 @@ from .rules import (
     check_sdkconfig,
     parse_sdkconfig,
 )
+from .sarif import to_sarif
 
 
 def _format_text(findings: list[Finding]) -> str:
@@ -44,7 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
     check_p.add_argument("--partitions", type=Path, help="Optional path to partitions.csv")
     check_p.add_argument("--efuse", type=Path, help="Optional path to espefuse.py summary --format json")
     check_p.add_argument("--strict", action="store_true", help="Exit non-zero on warnings as well as errors")
-    check_p.add_argument("--format", choices=["text", "json"], default="text", help="Output format")
+    check_p.add_argument("--format", choices=["text", "json", "sarif"], default="text", help="Output format")
+    check_p.add_argument(
+        "--output", type=Path, help="Write the --format output to this file and print text to stdout"
+    )
     return parser
 
 
@@ -79,9 +83,21 @@ def main(argv: list[str] | None = None) -> int:
                 "errors": sum(1 for f in findings if f.severity == "ERROR"),
                 "warnings": sum(1 for f in findings if f.severity == "WARN"),
             }
-            print(json.dumps(payload, indent=2))
+            report = json.dumps(payload, indent=2)
+        elif args.format == "sarif":
+            report = json.dumps(to_sarif(findings), indent=2)
         else:
+            report = _format_text(findings)
+
+        if args.output:
+            try:
+                args.output.write_text(report + "\n", encoding="utf-8")
+            except OSError as exc:
+                print(f"Error: could not write {args.output}: {exc}", file=sys.stderr)
+                return 2
             print(_format_text(findings))
+        else:
+            print(report)
 
         has_error = any(f.severity == "ERROR" for f in findings)
         has_warn = any(f.severity == "WARN" for f in findings)

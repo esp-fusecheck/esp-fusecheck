@@ -78,6 +78,26 @@ Running against a misconfigured `sdkconfig` + `espefuse.py` dump (`tests/fixture
     partitions: partitions.csv
 ```
 
+To show findings in GitHub code scanning, write SARIF and upload it. `if: always()` matters: the check step fails when it finds errors.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: esp-fusecheck/esp-fusecheck@v1
+    with:
+      sdkconfig: sdkconfig.defaults
+      partitions: partitions.csv
+      sarif-file: esp-fusecheck.sarif
+  - uses: github/codeql-action/upload-sarif@v3
+    if: always()
+    with:
+      sarif_file: esp-fusecheck.sarif
+```
+
 ## ESP32-C3 Enablement Order Reminder
 
 Per Espressif's *Security Features Enablement Workflows* for ESP32-C3, when enabling both features together:

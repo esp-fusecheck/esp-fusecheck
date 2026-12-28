@@ -1,0 +1,47 @@
+name: Private pre-production review request
+description: Ask for an async second set of eyes before a factory run.
+title: "[Review request] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public. Never paste signing keys, flash encryption keys, or production eFuse dumps here.**
+        We'll arrange a private channel before you share any files.
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip
+      options: [ESP32-C3, Other ESP32 variant]
+    validations:
+      required: true
+  - type: input
+    id: idf-version
+    attributes:
+      label: ESP-IDF version
+      placeholder: "v5.3"
+    validations:
+      required: true
+  - type: input
+    id: production-date
+    attributes:
+      label: Target production date
+      description: Approximate is fine.
+  - type: dropdown
+    id: volume
+    attributes:
+      label: Rough run size
+      options: [Under 100, 100 to 1000, Over 1000, Not sure or prefer not to say]
+  - type: textarea
+    id: stuck-on
+    attributes:
+      label: What are you stuck on or worried about?
+      description: No keys, dumps, or customer details.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: This request contains no keys or production dumps.
+          required: true
