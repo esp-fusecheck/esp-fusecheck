@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.DS_Store
+
+# ESP-IDF build & ephemeral keys (never commit real signing keys!)
+reference-esp32c3/build/
+reference-esp32c3/sdkconfig
+reference-esp32c3/sdkconfig.old
+*.pem
+*.bin
+!tests/fixtures/*

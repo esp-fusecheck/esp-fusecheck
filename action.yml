@@ -1,0 +1,39 @@
+name: "esp-fusecheck"
+description: "Pre-flight linter for ESP32-C3 Secure Boot v2, Flash Encryption, partition tables, and eFuse dumps."
+inputs:
+  sdkconfig:
+    description: "Path to sdkconfig or sdkconfig.defaults"
+    required: true
+  partitions:
+    description: "Optional path to partitions.csv"
+    required: false
+    default: ""
+  efuse:
+    description: "Optional path to espefuse.py summary --format json output"
+    required: false
+    default: ""
+  strict:
+    description: "Treat warnings as errors (true/false)"
+    required: false
+    default: "false"
+  format:
+    description: "Output format: text or json"
+    required: false
+    default: "text"
+runs:
+  using: "composite"
+  steps:
+    - name: Run esp-fusecheck
+      shell: bash
+      run: |
+        ARGS=(--sdkconfig "${{ inputs.sdkconfig }}" --format "${{ inputs.format }}")
+        if [ -n "${{ inputs.partitions }}" ]; then
+          ARGS+=(--partitions "${{ inputs.partitions }}")
+        fi
+        if [ -n "${{ inputs.efuse }}" ]; then
+          ARGS+=(--efuse "${{ inputs.efuse }}")
+        fi
+        if [ "${{ inputs.strict }}" = "true" ]; then
+          ARGS+=(--strict)
+        fi
+        PYTHONPATH="${{ github.action_path }}" python3 -m esp_fusecheck check "${ARGS[@]}"

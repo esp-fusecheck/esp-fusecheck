@@ -1,0 +1,92 @@
+"""Command-line interface for esp-fusecheck."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .rules import (
+    Finding,
+    check_efuse_json,
+    check_partitions,
+    check_sdkconfig,
+    parse_sdkconfig,
+)
+
+
+def _format_text(findings: list[Finding]) -> str:
+    if not findings:
+        return "PASS: No pre-flight security issues found."
+    lines: list[str] = []
+    for f in findings:
+        lines.append(f"[{f.severity}] {f.rule_id} ({f.source}): {f.message}")
+        lines.append(f"  Fix: {f.remediation}")
+    errors = sum(1 for f in findings if f.severity == "ERROR")
+    warns = sum(1 for f in findings if f.severity == "WARN")
+    lines.append("")
+    lines.append(f"Summary: {errors} error(s), {warns} warning(s).")
+    return "\n".join(lines)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="esp-fusecheck",
+        description="Pre-flight linter for ESP32-C3 Secure Boot v2, Flash Encryption, and eFuse configs.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    check_p = sub.add_parser("check", help="Run pre-flight checks on ESP-IDF config files.")
+    check_p.add_argument("--sdkconfig", type=Path, required=True, help="Path to sdkconfig or sdkconfig.defaults")
+    check_p.add_argument("--partitions", type=Path, help="Optional path to partitions.csv")
+    check_p.add_argument("--efuse", type=Path, help="Optional path to espefuse.py summary --format json")
+    check_p.add_argument("--strict", action="store_true", help="Exit non-zero on warnings as well as errors")
+    check_p.add_argument("--format", choices=["text", "json"], default="text", help="Output format")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "check":
+        if not args.sdkconfig.is_file():
+            print(f"Error: sdkconfig file not found: {args.sdkconfig}", file=sys.stderr)
+            return 2
+
+        cfg = parse_sdkconfig(args.sdkconfig)
+        findings: list[Finding] = check_sdkconfig(cfg, source=str(args.sdkconfig))
+
+        if args.partitions:
+            if not args.partitions.is_file():
+                print(f"Error: partitions file not found: {args.partitions}", file=sys.stderr)
+                return 2
+            findings.extend(check_partitions(args.partitions, cfg=cfg))
+
+        if args.efuse:
+            if not args.efuse.is_file():
+                print(f"Error: efuse JSON file not found: {args.efuse}", file=sys.stderr)
+                return 2
+            findings.extend(check_efuse_json(args.efuse))
+
+        if args.format == "json":
+            payload = {
+                "version": __version__,
+                "findings": [f.to_dict() for f in findings],
+                "errors": sum(1 for f in findings if f.severity == "ERROR"),
+                "warnings": sum(1 for f in findings if f.severity == "WARN"),
+            }
+            print(json.dumps(payload, indent=2))
+        else:
+            print(_format_text(findings))
+
+        has_error = any(f.severity == "ERROR" for f in findings)
+        has_warn = any(f.severity == "WARN" for f in findings)
+        if has_error or (args.strict and has_warn):
+            return 1
+        return 0
+
+    return 0

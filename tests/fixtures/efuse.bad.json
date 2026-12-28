@@ -1,0 +1,10 @@
+{
+  "SECURE_BOOT_EN": {"value": false, "readable": true, "writeable": true},
+  "SPI_BOOT_CRYPT_CNT": {"value": 1, "readable": true, "writeable": true},
+  "DIS_PAD_JTAG": {"value": false, "readable": true, "writeable": true},
+  "DIS_USB_JTAG": {"value": false, "readable": true, "writeable": true},
+  "ENABLE_SECURITY_DOWNLOAD": {"value": false, "readable": true, "writeable": true},
+  "DIS_DOWNLOAD_MODE": {"value": false, "readable": true, "writeable": true},
+  "KEY_PURPOSE_0": {"value": "XTS_AES_128_KEY", "readable": true, "writeable": true},
+  "BLOCK_KEY0": {"value": "00 11 22", "readable": true, "writeable": true}
+}
